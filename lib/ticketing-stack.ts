@@ -57,6 +57,10 @@ export class TicketingStack extends cdk.Stack {
     const ordersQueue = new sqs.Queue(this, "OrdersQ", {
       receiveMessageWaitTime: cdk.Duration.seconds(10),
     });
+    
+    const failedEventsQueue = new sqs.Queue(this, "FailedEventsQ", {
+      receiveMessageWaitTime: cdk.Duration.seconds(10),
+    });
 
     // Lambda functions
 
@@ -65,7 +69,8 @@ export class TicketingStack extends cdk.Stack {
       entry: `${__dirname}/../lambdas/lambdaA.ts`,
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
-      retryAttempts: 0,
+      retryAttempts: 0,      
+      onFailure: new destinations.SqsDestination(failedEventsQueue),
       environment: {
         TABLE_NAME: eventsTable.tableName,
         REGION: "eu-west-1",
@@ -104,6 +109,13 @@ export class TicketingStack extends cdk.Stack {
     });
 
     // Subscriptions
+        
+  lambdaB.addEventSource(
+      new events.SqsEventSource(failedEventsQueue, {
+        batchSize: 5,
+        maxBatchingWindow: cdk.Duration.seconds(10),
+      })
+    );
 
     ticketingTopic.addSubscription(
       new subs.LambdaSubscription(lambdaA, {
